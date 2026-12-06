@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mecha Chameleon</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "/vendor/three.module.js" } }</script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ===== Main menu ===== -->
+  <section id="menu" class="screen">
+    <div class="panel menu-panel">
+      <h1>MECHA<span>CHAMELEON</span></h1>
+      <p class="tag">Hide. Run. Survive the hunt.</p>
+      <label class="field">Your name
+        <input id="nameInput" maxlength="16" placeholder="Enter a name" autocomplete="off">
+      </label>
+      <button id="createBtn" class="primary">Create private lobby</button>
+      <div class="or"><span>or join a friend</span></div>
+      <div class="join-row">
+        <input id="codeInput" maxlength="6" placeholder="CODE" autocomplete="off" spellcheck="false">
+        <button id="joinBtn">Join</button>
+      </div>
+      <p id="menuError" class="error" role="alert"></p>
+    </div>
+    <div class="panel side-panel">
+      <h2>Leaderboard</h2>
+      <table class="board"><thead><tr><th>#</th><th>Player</th><th>W</th><th>L</th></tr></thead>
+        <tbody id="boardBody"><tr><td colspan="4" class="muted">No games played yet</td></tr></tbody></table>
+      <h2>How to play</h2>
+      <ul class="howto">
+        <li><b>Survivors</b> get 25 s to hide. Stay alive until the clock hits zero.</li>
+        <li><b>The Mecha Chameleon</b> hunts with a knife and has to eliminate every survivor.</li>
+        <li><kbd>WASD</kbd> move · <kbd>Shift</kbd> sprint · <kbd>C</kbd> crouch or crawl · <kbd>Space</kbd> jump</li>
+        <li>Chameleon: <kbd>Click</kbd> knife · <kbd>Q</kbd>/<kbd>Right-click</kbd> camouflage · <kbd>E</kbd> scan</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===== Lobby ===== -->
+  <section id="lobby" class="screen hidden">
+    <div class="panel lobby-panel">
+      <div class="lobby-head">
+        <div>
+          <div class="muted small">LOBBY CODE</div>
+          <div id="lobbyCode" class="code">------</div>
+        </div>
+        <div class="lobby-actions">
+          <button id="copyCodeBtn" class="small-btn">Copy code</button>
+          <button id="copyLinkBtn" class="small-btn">Copy invite link</button>
+        </div>
+      </div>
+      <div class="players-head"><h2>Players <span id="playerCount" class="muted">0/8</span></h2></div>
+      <ul id="playerList" class="players"></ul>
+      <div class="settings">
+        <label>Round length
+          <select id="roundSelect">
+            <option value="180">3 minutes</option>
+            <option value="240">4 minutes</option>
+            <option value="300">5 minutes</option>
+          </select>
+        </label>
+      </div>
+      <div class="lobby-foot">
+        <button id="leaveBtn">Leave</button>
+        <button id="startBtn" class="primary">Start game</button>
+      </div>
+      <p id="lobbyHint" class="muted small center"></p>
+      <p id="lobbyError" class="error" role="alert"></p>
+    </div>
+    <div class="panel side-panel chat-panel">
+      <h2>Chat</h2>
+      <div id="chatLog" class="chat-log"></div>
+      <form id="chatForm" class="chat-form"><input id="chatInput" maxlength="140" placeholder="Say something…" autocomplete="off"><button>Send</button></form>
+    </div>
+  </section>
+
+  <!-- ===== In-game HUD ===== -->
+  <section id="hud" class="hidden">
+    <div id="crosshair"></div>
+    <div id="topBar">
+      <div id="roleBadge" class="badge">SURVIVOR</div>
+      <div id="timer">0:00</div>
+      <div id="aliveCount" class="badge dim">Survivors: 0</div>
+    </div>
+    <div id="banner"></div>
+    <div id="abilities" class="hidden">
+      <div class="ability"><div class="label">CAMO <kbd>Q</kbd></div><div class="bar"><div id="camoBar"></div></div></div>
+      <div class="ability"><div class="label">SCAN <kbd>E</kbd></div><div class="bar"><div id="scanBar"></div></div></div>
+    </div>
+    <div id="staminaWrap"><div class="label">STAMINA</div><div class="bar"><div id="staminaBar"></div></div></div>
+    <div id="feed"></div>
+    <div id="stanceHint"></div>
+    <div id="camoTint"></div>
+    <div id="heartbeat"></div>
+    <div id="hitFlash"></div>
+    <div id="blackout" class="hidden"><div class="big">YOU ARE THE MECHA CHAMELEON</div><div id="blackoutTimer">Survivors are hiding… 25</div><div class="muted">You'll be released when the timer ends. Get ready.</div></div>
+    <div id="clickToPlay" class="hidden"><div class="panel"><div class="big">Click to play</div><div class="muted">Esc frees the mouse</div></div></div>
+  </section>
+
+  <!-- ===== End of round ===== -->
+  <section id="endScreen" class="screen hidden">
+    <div class="panel end-panel">
+      <div id="endTitle" class="big">SURVIVORS WIN</div>
+      <p id="endReason" class="muted"></p>
+      <p>Mecha Chameleon: <b id="endCham"></b></p>
+      <ul id="endSurvivors" class="end-list"></ul>
+      <h2>Leaderboard</h2>
+      <table class="board"><thead><tr><th>#</th><th>Player</th><th>W</th><th>L</th></tr></thead><tbody id="endBoard"></tbody></table>
+      <p id="endNext" class="muted small center"></p>
+    </div>
+  </section>
+
+  <div id="toasts"></div>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "mecha-chameleon",
+  "version": "0.1.0",
+  "description": "Multiplayer first-person hide-and-seek: survive the Mecha Chameleon.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "ws": "^8.23.1"
+  }
+}
