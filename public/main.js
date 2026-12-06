@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { SOLIDS, MAP_HALF } from '/shared/map.js';
+import { SOLIDS, MAP_HALF, PICKUPS, POWERUP_TYPES, LAUNCH_PADS, LAUNCH_UP, LAUNCH_FORWARD, TRAMPOLINE_BOUNCE } from '/shared/map.js';
+import { canvas, renderer, scene, camera, PAINTS, paintables, pickupMeshes, trampolines, animateWorld } from './world.js';
 
 // =====================================================================
 //  DOM helpers
@@ -68,138 +69,14 @@ const sfx = {
   beat: (v) => { tone(60, 0.12, { vol: 0.25 * v }); tone(55, 0.12, { vol: 0.2 * v, delay: 0.16 }); },
   dead: () => tone(400, 1, { type: 'sawtooth', vol: 0.15, slide: 50 }),
   win: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, { type: 'triangle', vol: 0.12, delay: i * 0.12 })),
+  boing: () => { tone(160, 0.35, { type: 'sine', vol: 0.25, slide: 520 }); tone(320, 0.25, { type: 'triangle', vol: 0.08, slide: 900 }); },
+  launch: () => { noise(0.4, { vol: 0.3, freq: 600, q: 0.5 }); tone(200, 0.5, { type: 'sawtooth', vol: 0.08, slide: 900 }); },
+  pickup: () => [880, 1320, 1760].forEach((f, i) => tone(f, 0.12, { type: 'triangle', vol: 0.1, delay: i * 0.06 })),
+  dash: () => noise(0.22, { vol: 0.3, freq: 1400, q: 0.6 }),
+  paint: () => { noise(0.35, { vol: 0.2, freq: 5000, q: 0.4 }); tone(600, 0.2, { type: 'sine', vol: 0.05, slide: 300 }); },
+  shield: () => { tone(1200, 0.3, { type: 'square', vol: 0.08, slide: 300 }); noise(0.2, { vol: 0.25, freq: 2500 }); },
   lose: () => [392, 330, 262].forEach((f, i) => tone(f, 0.35, { type: 'triangle', vol: 0.12, delay: i * 0.18 })),
 };
-
-// =====================================================================
-//  Renderer / scene
-// =====================================================================
-const canvas = $('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-const scene = new THREE.Scene();
-const SKY = 0x7d9b97;
-scene.background = new THREE.Color(SKY);
-scene.fog = new THREE.Fog(SKY, 18, 80);
-const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 200);
-camera.rotation.order = 'YXZ';
-scene.add(camera);
-
-scene.add(new THREE.HemisphereLight(0xdff5ee, 0x3a4a3f, 1.1));
-const sun = new THREE.DirectionalLight(0xfff1d6, 1.6);
-sun.position.set(30, 50, 20);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 150 });
-sun.shadow.bias = -0.0005;
-scene.add(sun);
-
-function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-}
-addEventListener('resize', resize);
-resize();
-
-// ---- Procedural textures ----
-function canvasTex(size, draw) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  draw(c.getContext('2d'), size);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
-function speckle(g, s, base, n, spread) {
-  g.fillStyle = base; g.fillRect(0, 0, s, s);
-  for (let i = 0; i < n; i++) {
-    const v = (Math.random() - 0.5) * spread;
-    g.fillStyle = `rgba(${v > 0 ? 255 : 0},${v > 0 ? 255 : 0},${v > 0 ? 255 : 0},${Math.abs(v)})`;
-    g.fillRect(Math.random() * s, Math.random() * s, 2, 2);
-  }
-}
-const TEX = {
-  asphalt: canvasTex(256, (g, s) => { speckle(g, s, '#4a514e', 4000, 0.25); }),
-  concrete: canvasTex(128, (g, s) => { speckle(g, s, '#8d918c', 1500, 0.2); g.strokeStyle = 'rgba(0,0,0,0.15)'; g.strokeRect(0, 0, s, s); }),
-  plaster: canvasTex(128, (g, s) => { speckle(g, s, '#c9b99a', 1200, 0.15); g.fillStyle = 'rgba(0,0,0,0.08)'; g.fillRect(0, s - 10, s, 10); }),
-  wood: canvasTex(128, (g, s) => {
-    g.fillStyle = '#a07a45'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#8e6a3a' : '#a98351'; g.fillRect(0, i * s / 4 + 2, s, s / 4 - 4); }
-    g.strokeStyle = '#5d4424'; g.lineWidth = 6; g.strokeRect(3, 3, s - 6, s - 6);
-    g.beginPath(); g.moveTo(0, 0); g.lineTo(s, s); g.stroke();
-  }),
-  corrugated: canvasTex(128, (g, s) => {
-    for (let x = 0; x < s; x += 8) { g.fillStyle = (x / 8) % 2 ? '#ddd' : '#fff'; g.fillRect(x, 0, 8, s); }
-    g.fillStyle = 'rgba(0,0,0,0.15)'; for (let i = 0; i < 40; i++) g.fillRect(Math.random() * s, Math.random() * s, 6, 3);
-  }),
-  hedge: canvasTex(128, (g, s) => { speckle(g, s, '#3f6b35', 3000, 0.4); }),
-  metal: canvasTex(128, (g, s) => { speckle(g, s, '#6d6f6c', 800, 0.2); g.strokeStyle = '#444'; g.lineWidth = 2; for (let i = 0; i < s; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, s); g.moveTo(0, i); g.lineTo(s, i); g.stroke(); } }),
-  rust: canvasTex(128, (g, s) => { speckle(g, s, '#7b5a45', 2500, 0.35); }),
-};
-TEX.asphalt.repeat.set(1, 1);
-
-// Scale a BoxGeometry's UVs so textures tile at a constant world size.
-function boxGeo(w, h, d, texScale = 2) {
-  const geo = new THREE.BoxGeometry(w, h, d);
-  const uv = geo.attributes.uv;
-  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-  for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) {
-    const i = f * 4 + v;
-    uv.setXY(i, uv.getX(i) * dims[f][0] / texScale, uv.getY(i) * dims[f][1] / texScale);
-  }
-  return geo;
-}
-
-const CONTAINER_COLORS = [0xb33a2e, 0x2a5c9a, 0xd9822b, 0x2f7d4f, 0x7a3e8e];
-const MATS = {
-  wall: new THREE.MeshStandardMaterial({ map: TEX.concrete, roughness: 0.95 }),
-  building: new THREE.MeshStandardMaterial({ map: TEX.plaster, roughness: 0.9 }),
-  roof: new THREE.MeshStandardMaterial({ color: 0x3b3f3d, roughness: 0.8 }),
-  crate: new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.85 }),
-  hedge: new THREE.MeshStandardMaterial({ map: TEX.hedge, roughness: 1 }),
-  pillar: new THREE.MeshStandardMaterial({ map: TEX.rust, roughness: 0.7, metalness: 0.3 }),
-  furniture: new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.8 }),
-  dock: new THREE.MeshStandardMaterial({ map: TEX.metal, roughness: 0.6, metalness: 0.5 }),
-  dockleg: new THREE.MeshStandardMaterial({ color: 0x333633, roughness: 0.6, metalness: 0.5 }),
-};
-const containerMats = CONTAINER_COLORS.map((c) => new THREE.MeshStandardMaterial({ map: TEX.corrugated, color: c, roughness: 0.6, metalness: 0.3 }));
-
-// ---- Build the map ----
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP_HALF * 2 + 2, MAP_HALF * 2 + 2), new THREE.MeshStandardMaterial({ map: TEX.asphalt, roughness: 1 }));
-TEX.asphalt.repeat.set(30, 30);
-ground.rotation.x = -Math.PI / 2;
-ground.receiveShadow = true;
-scene.add(ground);
-// painted lines
-const lineMat = new THREE.MeshBasicMaterial({ color: 0xd8c25a });
-for (const [x, z, w, d] of [[0, 0, 0.25, 60], [0, 0, 60, 0.25], [-30, 0, 0.2, 30], [30, 0, 0.2, 30]]) {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), lineMat);
-  m.rotation.x = -Math.PI / 2; m.position.set(x, 0.01, z); scene.add(m);
-}
-let ci = 0;
-for (const b of SOLIDS) {
-  const mat = b.kind === 'container' ? containerMats[ci++ % containerMats.length] : MATS[b.kind] || MATS.crate;
-  const scale = b.kind === 'crate' ? Math.max(b.w, b.h) : b.kind === 'container' ? 2.6 : 2;
-  const mesh = new THREE.Mesh(boxGeo(b.w, b.h, b.d, scale), mat);
-  mesh.position.set(b.x, b.y, b.z);
-  mesh.castShadow = b.kind !== 'wall';
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-}
-// Lamp posts for atmosphere
-for (const [x, z] of [[-12, -4], [12, 4], [-12, 22], [14, -22], [-30, -12], [32, 18]]) {
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 5), MATS.dockleg);
-  pole.position.set(x, 2.5, z); scene.add(pole);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22), new THREE.MeshBasicMaterial({ color: 0xfff2b0 }));
-  bulb.position.set(x, 5.05, z); scene.add(bulb);
-  const pl = new THREE.PointLight(0xffe2a0, 6, 14, 1.6);
-  pl.position.set(x, 4.8, z); scene.add(pl);
-}
 
 // =====================================================================
 //  Collision (player = vertical box, map = AABBs)
@@ -207,6 +84,7 @@ for (const [x, z] of [[-12, -4], [12, 4], [-12, 22], [14, -22], [-30, -12], [32,
 const RADIUS = 0.35;
 const solidsBounds = SOLIDS.map((b) => ({
   minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minY: b.y - b.h / 2, maxY: b.y + b.h / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2,
+  kind: b.kind, src: b,
 }));
 function collide(x, y, z, h) {
   for (const b of solidsBounds) {
@@ -257,7 +135,9 @@ function buildSurvivor(color) {
   const pack = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.45, 0.2), m({ color: 0x333a36 }));
   pack.position.set(0, 0.95, 0.3); g.add(pack);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  return { group: g, mats, headY: 1.9 };
+  // Painting swaps these meshes' materials for the copied surface.
+  const paintParts = [body, head, pack].map((mesh) => ({ mesh, orig: mesh.material }));
+  return { group: g, mats, headY: 1.9, paintParts };
 }
 
 function buildChameleon() {
@@ -305,9 +185,24 @@ function getAvatar(id) {
   av.marker.visible = false;
   av.group.add(av.marker);
   for (const mat of av.mats) mat.transparent = true;
+  av.bubble = new THREE.Mesh(new THREE.SphereGeometry(1.05, 24, 16), new THREE.MeshBasicMaterial({ color: 0x40b0ff, transparent: true, opacity: 0.18, depthWrite: false }));
+  av.bubble.position.y = 0.95; av.bubble.visible = false; av.group.add(av.bubble);
+  av.boostRing = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 8, 24), new THREE.MeshBasicMaterial({ color: 0xffd040, transparent: true, opacity: 0.8 }));
+  av.boostRing.rotation.x = Math.PI / 2; av.boostRing.position.y = 0.1; av.boostRing.visible = false; av.group.add(av.boostRing);
+  av.paint = null;
   scene.add(av.group);
   avatars.set(id, av);
   return av;
+}
+const paintMatCache = new Map();
+function paintMaterial(key) {
+  if (!paintMatCache.has(key)) paintMatCache.set(key, new THREE.MeshStandardMaterial({ ...PAINTS[key] }));
+  return paintMatCache.get(key);
+}
+function applyPaint(av, key) {
+  if (!av.paintParts || av.paint === key) return;
+  av.paint = key;
+  for (const part of av.paintParts) part.mesh.material = key && PAINTS[key] ? paintMaterial(key) : part.orig;
 }
 function clearAvatars() {
   for (const av of avatars.values()) {
@@ -359,8 +254,13 @@ const game = {
   config: {},
   camoEnergy: 0, camo: false, scanReadyIn: 0,
   aliveCount: 0,
+  fx: { speed: 0, jump: 0, shield: 0 }, fxAt: 0,
+  paint: null,
 };
-const me = { x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0, onGround: true, crouch: false, stamina: 100, swingT: 0 };
+const me = { x: 0, y: 0, z: 0, vx: 0, vz: 0, vy: 0, yaw: 0, pitch: 0, onGround: true, crouch: false, stamina: 100, swingT: 0, dashAt: -1e9, padAt: 0 };
+const DASH_COOLDOWN = 5000, DASH_SPEED = 15;
+const pickupActive = new Set(PICKUPS.map((p) => p.id));
+const pickupRequested = new Map(); // id -> time we asked the server
 const keys = new Set();
 let lastSent = 0;
 let lastBeep = -1;
@@ -408,6 +308,7 @@ function onMessage(m) {
     case 'scanResult':
       showBanner(m.found ? `SCAN: ${m.found} survivor${m.found > 1 ? 's' : ''} nearby` : 'SCAN: nothing within range', 2500, '#00c2ff');
       break;
+    case 'shieldBreak': showBanner(`🛡 Your shield blocked ${m.by}'s knife! RUN!`, 2500, '#40b0ff'); sfx.shield(); break;
     case 'end': onEnd(m); break;
     case 'backToLobby': backToLobby(); break;
   }
@@ -529,7 +430,10 @@ function onStart(m) {
   game.config = m.config;
   game.timeLeft = m.hideSeconds * 1000; game.timeAt = performance.now();
   game.camo = false; game.camoEnergy = m.config.camoMax; game.scanReadyIn = 0;
-  Object.assign(me, { x: m.spawn.x, y: m.spawn.y, z: m.spawn.z, yaw: m.spawn.yaw, pitch: 0, vy: 0, crouch: false, stamina: 100 });
+  Object.assign(me, { x: m.spawn.x, y: m.spawn.y, z: m.spawn.z, yaw: m.spawn.yaw, pitch: 0, vx: 0, vz: 0, vy: 0, crouch: false, stamina: 100, dashAt: -1e9 });
+  game.fx = { speed: 0, jump: 0, shield: 0 }; game.paint = null;
+  for (const g of pickupMeshes) g.visible = true;
+  $('paintChip').classList.toggle('hidden', m.role !== 'survivor');
   keys.clear();
   const isCham = m.role === 'chameleon';
   showScreen(null);
@@ -550,6 +454,10 @@ function onSnap(m) {
   game.state = m.state;
   game.timeLeft = m.timeLeft; game.timeAt = performance.now();
   game.aliveCount = m.alive;
+  if (m.me.fx) { game.fx = m.me.fx; game.fxAt = performance.now(); }
+  pickupActive.clear();
+  for (const id of m.pk) pickupActive.add(id);
+  pickupMeshes.forEach((g, i) => { g.visible = pickupActive.has(i); });
   if (m.me.camoEnergy !== undefined) {
     if (game.camo && !m.me.camo) sfx.camoOff();
     game.camoEnergy = m.me.camoEnergy; game.camo = m.me.camo; game.scanReadyIn = m.me.scanReadyIn;
@@ -571,6 +479,8 @@ function onSnap(m) {
     }
     av.target = t;
     av.crouch = p.crouch; av.alive = p.alive; av.camo = p.camo; av.revealed = p.revealed;
+    av.shield = p.shield; av.boost = p.boost;
+    applyPaint(av, p.paint || null);
     if (p.swing && !av.swing && av.knife) av.swingT = performance.now();
     av.swing = p.swing;
   }
@@ -587,6 +497,11 @@ function onSnap(m) {
       }
     } else if (ev.type === 'swing' && ev.id === net.id && ev.hit) {
       sfx.hit();
+    } else if (ev.type === 'pickup') {
+      const info = POWERUP_TYPES[ev.kind];
+      if (ev.id === net.id) { sfx.pickup(); showBanner(`${info.label}!`, 1800, `#${info.color.toString(16).padStart(6, '0')}`); }
+    } else if (ev.type === 'shieldBreak' && ev.id !== net.id) {
+      feed(`🛡 ${ev.name}'s shield blocked a knife!`, '#40b0ff');
     } else if (ev.type === 'left') {
       feed(`${ev.name} ${ev.reason === 'kicked' ? 'was kicked' : 'left the game'}`);
     }
@@ -601,6 +516,7 @@ function onEliminated(m) {
   $('roleBadge').textContent = 'ELIMINATED — SPECTATING';
   $('roleBadge').className = 'badge dead';
   $('staminaWrap').classList.add('hidden');
+  $('paintChip').classList.add('hidden');
   showBanner(`You were caught by ${m.by}. Fly around with WASD, Space and C.`, 5000, '#ff4d5e');
   me.y += 3;
 }
@@ -677,6 +593,7 @@ document.addEventListener('mousemove', (e) => {
 });
 document.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas || !game.active) return;
+  if (game.role === 'survivor' && game.alive && e.button === 2) { paintSelf(); return; }
   if (game.role !== 'chameleon' || !game.alive || game.state !== 'hunting') return;
   if (e.button === 0) knife();
   if (e.button === 2) toggleCamo();
@@ -686,6 +603,9 @@ document.addEventListener('keydown', (e) => {
   if (!game.active || document.pointerLockElement !== canvas) return;
   keys.add(e.code);
   if (e.code === 'Space') e.preventDefault();
+  const canAct = game.alive && !(game.role === 'chameleon' && game.state === 'hiding');
+  if (e.code === 'KeyF' && !e.repeat && canAct) dash();
+  if (e.code === 'KeyG' && !e.repeat && canAct && game.role === 'survivor') paintSelf();
   if (game.role === 'chameleon' && game.alive && game.state === 'hunting') {
     if (e.code === 'KeyQ' && !e.repeat) toggleCamo();
     if (e.code === 'KeyE' && !e.repeat) {
@@ -696,6 +616,45 @@ document.addEventListener('keydown', (e) => {
   }
 });
 document.addEventListener('keyup', (e) => keys.delete(e.code));
+
+function dash() {
+  const now = performance.now();
+  if (now - me.dashAt < DASH_COOLDOWN) { showBanner(`Dash recharging (${Math.ceil((DASH_COOLDOWN - (now - me.dashAt)) / 1000)}s)`, 900, '#8aa79b'); return; }
+  me.dashAt = now;
+  const fwd = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+  const strafe = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+  let f = fwd, s = strafe;
+  if (!f && !s) f = 1;
+  const len = Math.hypot(f, s); f /= len; s /= len;
+  me.vx += (-Math.sin(me.yaw) * f + Math.cos(me.yaw) * s) * DASH_SPEED;
+  me.vz += (-Math.cos(me.yaw) * f - Math.sin(me.yaw) * s) * DASH_SPEED;
+  if (me.onGround) me.vy = Math.max(me.vy, 3);
+  sfx.dash();
+}
+
+// Paint: copy the texture of whatever you're aiming at onto your own body.
+const raycaster = new THREE.Raycaster();
+let lastPaint = 0;
+function paintSelf() {
+  const now = performance.now();
+  if (now - lastPaint < 1500) return;
+  lastPaint = now;
+  raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+  raycaster.far = 6;
+  const hit = raycaster.intersectObjects(paintables, false)[0];
+  let key = null;
+  if (hit) {
+    const mat = Array.isArray(hit.object.material) ? hit.object.material[hit.face.materialIndex] : hit.object.material;
+    key = mat && mat.userData.paintKey;
+  }
+  if (!key && !game.paint) { showBanner('Aim at a nearby surface to copy its look', 1500, '#8aa79b'); return; }
+  game.paint = key || null;
+  sendMsg({ t: 'paint', key: game.paint });
+  sfx.paint();
+  const label = game.paint ? game.paint.replace(/[0-9a-f]{6}$|[0-9]$/, '').replace(/^car$/, 'car paint') : null;
+  showBanner(game.paint ? `🎨 Painted yourself: ${label}` : '🎨 Paint washed off', 1600, '#c48bff');
+  $('paintChip').textContent = game.paint ? `🎨 ${label}  (G to repaint, G at the sky to wash off)` : '🎨 G / right-click: copy the surface you aim at';
+}
 
 let lastKnife = 0;
 function knife() {
@@ -748,6 +707,8 @@ function updatePlayer(dt) {
 
   // ---- Speed / stamina ----
   const moving = fwd !== 0 || strafe !== 0;
+  const fxNow = performance.now() - game.fxAt;
+  const speedBoost = game.fx.speed > 0 && game.fx.speed - fxNow > 0, jumpBoost = game.fx.jump > 0 && game.fx.jump - fxNow > 0;
   let speed = me.crouch ? st.crouch : st.walk;
   const wantSprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
   if (game.role === 'survivor') {
@@ -757,6 +718,7 @@ function updatePlayer(dt) {
       me.sprinting = false; me.stamina = Math.min(100, me.stamina + (moving ? 10 : 18) * dt);
     }
   } else if (wantSprint && moving && !me.crouch) speed = st.sprint;
+  if (speedBoost) { speed *= 1.6; if (game.role === 'survivor') me.stamina = Math.min(100, me.stamina + 22 * dt); }
 
   let mx = 0, mz = 0;
   if (moving) {
@@ -765,18 +727,59 @@ function updatePlayer(dt) {
     mx = (-Math.sin(me.yaw) * f + Math.cos(me.yaw) * s) * speed * dt;
     mz = (-Math.cos(me.yaw) * f - Math.sin(me.yaw) * s) * speed * dt;
   }
-  moveAxis('x', mx, height);
-  moveAxis('z', mz, height);
+  // external momentum (dash, launch pads) decays fast on the ground, slowly in the air
+  const decay = Math.exp(-(me.onGround ? 7 : 0.6) * dt);
+  me.vx *= decay; me.vz *= decay;
+  if (Math.abs(me.vx) < 0.05) me.vx = 0;
+  if (Math.abs(me.vz) < 0.05) me.vz = 0;
+  if (!moveAxis('x', mx + me.vx * dt, height)) me.vx = 0;
+  if (!moveAxis('z', mz + me.vz * dt, height)) me.vz = 0;
+
+  // ---- Launch pads ----
+  const tnow = performance.now();
+  if (me.y < 0.3 && tnow - me.padAt > 600) {
+    for (const p of LAUNCH_PADS) {
+      if (Math.hypot(me.x - p.x, me.z - p.z) < 1.15) {
+        me.padAt = tnow;
+        me.vy = LAUNCH_UP * (jumpBoost ? 1.2 : 1);
+        me.vx = p.dx * LAUNCH_FORWARD; me.vz = p.dz * LAUNCH_FORWARD;
+        me.onGround = false;
+        sfx.launch();
+        break;
+      }
+    }
+  }
+
+  // ---- Power-up pickups (the server confirms) ----
+  for (const p of PICKUPS) {
+    if (!pickupActive.has(p.id)) continue;
+    if (p.type === 'shield' && game.role !== 'survivor') continue;
+    if (Math.hypot(me.x - p.x, me.y - p.y, me.z - p.z) < 1.3 && tnow - (pickupRequested.get(p.id) || 0) > 1000) {
+      pickupRequested.set(p.id, tnow);
+      sendMsg({ t: 'state', x: +me.x.toFixed(2), y: +me.y.toFixed(2), z: +me.z.toFixed(2), yaw: +me.yaw.toFixed(3), pitch: +me.pitch.toFixed(3), crouch: me.crouch });
+      sendMsg({ t: 'pickup', id: p.id });
+    }
+  }
 
   // ---- Gravity / jumping ----
-  if (keys.has('Space') && me.onGround && !me.crouch) { me.vy = JUMP_V; me.onGround = false; }
+  if (keys.has('Space') && me.onGround && !me.crouch) { me.vy = jumpBoost ? JUMP_V * 1.5 : JUMP_V; me.onGround = false; }
   me.vy -= GRAVITY * dt;
   const ny = me.y + me.vy * dt;
   const hit = collide(me.x, ny, me.z, height);
   if (hit) {
-    if (me.vy < 0) { me.y = hit.maxY; me.onGround = true; }
-    else me.y = hit.minY - height - 0.001;
-    me.vy = 0;
+    if (me.vy < 0 && hit.kind === 'trampoline') {
+      // Bounce! Hold space for extra height; a jump boost adds even more.
+      me.y = hit.maxY;
+      me.vy = TRAMPOLINE_BOUNCE * (jumpBoost ? 1.3 : 1) * (keys.has('Space') ? 1.1 : 1);
+      me.onGround = false;
+      sfx.boing();
+      const t = trampolines.find((tr) => tr.b === hit.src);
+      if (t) t.squash = performance.now();
+    } else {
+      if (me.vy < 0) { me.y = hit.maxY; me.onGround = true; }
+      else me.y = hit.minY - height - 0.001;
+      me.vy = 0;
+    }
   } else if (ny <= 0) {
     me.y = 0; me.vy = 0; me.onGround = true;
   } else {
@@ -785,20 +788,21 @@ function updatePlayer(dt) {
 }
 
 function moveAxis(axis, delta, height) {
-  if (!delta) return;
+  if (!delta) return true;
   const pos = { x: me.x, z: me.z };
   pos[axis] += delta;
-  let b = collide(pos.x, me.y, pos.z, height);
-  if (!b) { me[axis] = pos[axis]; return; }
-  // step up onto low ledges
-  if (me.onGround && b.maxY - me.y <= STEP && !collide(pos.x, b.maxY + 0.001, pos.z, height)) {
-    me[axis] = pos[axis]; me.y = b.maxY; return;
+  const b = collide(pos.x, me.y, pos.z, height);
+  if (!b) { me[axis] = pos[axis]; return true; }
+  // step up onto low ledges (not trampolines: you bounce on those)
+  if (me.onGround && b.kind !== 'trampoline' && b.maxY - me.y <= STEP && !collide(pos.x, b.maxY + 0.001, pos.z, height)) {
+    me[axis] = pos[axis]; me.y = b.maxY; return true;
   }
   // slide flush against the obstacle
   const min = axis === 'x' ? b.minX : b.minZ, max = axis === 'x' ? b.maxX : b.maxZ;
   const flush = delta > 0 ? min - RADIUS - 0.001 : max + RADIUS + 0.001;
   pos[axis] = flush;
   if (!collide(pos.x, me.y, pos.z, height)) me[axis] = flush;
+  return false;
 }
 
 const lerpAngle = (a, b, t) => {
@@ -846,6 +850,10 @@ function updateAvatars(dt, now) {
     if (av.castsShadow !== shadow) { av.castsShadow = shadow; av.group.traverse((o) => { if (o.isMesh) o.castShadow = shadow; }); }
     // Name tags: teammates only (survivors see survivors). Spectators see everyone.
     av.nameTag.visible = spectator || (!viewerIsCham && !av.isCham);
+    av.bubble.visible = !!av.shield;
+    if (av.bubble.visible) av.bubble.material.opacity = 0.14 + Math.sin(now / 200) * 0.05;
+    av.boostRing.visible = !!av.boost && opacity > 0.5;
+    if (av.boostRing.visible) { const s = 1 + ((now / 400) % 1) * 0.8; av.boostRing.scale.set(s, s, s); av.boostRing.material.opacity = 1 - ((now / 400) % 1); }
     av.marker.visible = viewerIsCham && av.revealed && av.alive;
     if (av.marker.visible) { const s = 0.7 + Math.sin(now / 120) * 0.12; av.marker.scale.set(s, s / av.group.scale.y, 1); }
   }
@@ -880,6 +888,19 @@ function updateHud(now) {
     $('staminaBar').style.width = `${me.stamina}%`;
     $('camoTint').classList.remove('on');
   }
+
+  // Active power-ups and dash cooldown
+  const since = Math.max(0, performance.now() - game.fxAt);
+  const parts = [];
+  for (const [k, info] of Object.entries(POWERUP_TYPES)) {
+    const ms = (game.fx[k] || 0) - since;
+    if (game.fx[k] > 0 && ms > 0 && game.alive) parts.push(`<span class="fx fx-${k}">${{ speed: '⚡', jump: '⬆', shield: '🛡' }[k]} ${info.label} ${Math.ceil(ms / 1000)}s</span>`);
+  }
+  const fxHtml = parts.join('');
+  if ($('effects').dataset.html !== fxHtml) { $('effects').innerHTML = fxHtml; $('effects').dataset.html = fxHtml; }
+  const dashP = Math.min(1, (now - me.dashAt) / DASH_COOLDOWN);
+  $('dashBar').style.width = `${dashP * 100}%`;
+  $('dashWrap').classList.toggle('hidden', !game.alive);
 
   let hint = '';
   if (game.alive && me.crouch) hint = game.role === 'chameleon' ? 'Crawling: you fit under loading docks' : 'Crouching';
@@ -918,6 +939,7 @@ function frame(now) {
     for (let i = 0; i < steps; i++) updatePlayer(dt / steps);
     updateAvatars(dt, now);
     updateHud(now);
+    animateWorld(now);
 
     const st = STATS[game.role] || STATS.survivor;
     const eye = !game.alive ? 0 : me.crouch ? st.crouchEye : st.eye;
@@ -960,6 +982,7 @@ function frame(now) {
     menuAngle += dt * 0.05;
     camera.position.set(Math.sin(menuAngle) * 42, 22, Math.cos(menuAngle) * 42);
     camera.lookAt(0, 0, 0);
+    animateWorld(now);
   }
   renderer.render(scene, camera);
 }

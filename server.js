@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { CHAMELEON_SPAWN, SURVIVOR_SPAWNS, hasLineOfSight } from './shared/map.js';
+import { CHAMELEON_SPAWN, SURVIVOR_SPAWNS, hasLineOfSight, PICKUPS, POWERUP_TYPES, POWERUP_RESPAWN_MS } from './shared/map.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -191,6 +191,8 @@ class Lobby {
       p.lastKnife = 0;
       p.lastScan = -Infinity;
       p.revealUntil = 0;
+      p.fx = { speed: 0, jump: 0, shield: 0 };
+      p.paint = null;
       if (p.role === 'chameleon') {
         p.pos = { x: CHAMELEON_SPAWN.x - 3, y: 0, z: CHAMELEON_SPAWN.z + 1 };
         p.yaw = Math.PI; // face south, toward the yard
@@ -202,6 +204,7 @@ class Lobby {
       p.pitch = 0;
     }
     this.result = null;
+    this.pickups = PICKUPS.map((pk) => ({ ...pk, respawnAt: 0 }));
     this.state = 'hiding';
     this.phaseEndsAt = Date.now() + CONFIG.hideSeconds * 1000;
     for (const p of list) {
@@ -242,6 +245,10 @@ class Lobby {
       return;
     }
 
+    if (this.pickups) for (const pk of this.pickups) {
+      if (pk.respawnAt && now >= pk.respawnAt) { pk.respawnAt = 0; this.events.push({ type: 'pickupBack', pid: pk.id }); }
+    }
+
     // Camouflage energy is tracked on the server.
     const cham = this.players.get(this.chameleonId);
     if (cham) {
@@ -275,6 +282,8 @@ class Lobby {
           yaw: r2(p.yaw), pitch: r2(p.pitch), crouch: p.crouch, alive: p.alive,
           camo: p.camo, swing: p.swingAt && now - p.swingAt < 300,
           revealed: isCham && p.revealUntil > now,
+          paint: p.paint, shield: p.fx && p.fx.shield > now,
+          boost: p.fx && (p.fx.speed > now || p.fx.jump > now),
         });
       }
       send(viewer.ws, {
@@ -284,7 +293,9 @@ class Lobby {
         alive: this.aliveSurvivors().length,
         players,
         events,
+        pk: this.pickups ? this.pickups.filter((pk) => !pk.respawnAt).map((pk) => pk.id) : [],
         me: {
+          fx: viewer.fx ? { speed: Math.max(0, viewer.fx.speed - now), jump: Math.max(0, viewer.fx.jump - now), shield: Math.max(0, viewer.fx.shield - now) } : null,
           alive: viewer.alive,
           camoEnergy: isCham && cham ? r2(cham.camoEnergy) : undefined,
           camo: isCham && cham ? cham.camo : undefined,
@@ -344,7 +355,7 @@ class Lobby {
     if (!p.alive) return;
     if (p.role === 'chameleon' && this.state === 'hiding') return; // frozen while survivors hide
     const num = (v, lim) => (Number.isFinite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
-    p.pos = { x: num(m.x, 60), y: num(m.y, 20), z: num(m.z, 60) };
+    p.pos = { x: num(m.x, 60), y: num(m.y, 40), z: num(m.z, 60) };
     p.yaw = num(m.yaw, 100);
     p.pitch = num(m.pitch, 2);
     p.crouch = !!m.crouch;
@@ -373,6 +384,12 @@ class Lobby {
       if (dist < bestDist) { best = s; bestDist = dist; }
     }
     this.events.push({ type: 'swing', id: p.id, hit: !!best });
+    if (best && best.fx && best.fx.shield > now) {
+      best.fx.shield = 0; // the shield absorbs the hit
+      this.events.push({ type: 'shieldBreak', id: best.id, name: best.name });
+      send(best.ws, { t: 'shieldBreak', by: p.name });
+      return;
+    }
     if (best) {
       best.alive = false;
       this.events.push({ type: 'eliminated', id: best.id, name: best.name, by: p.name });
@@ -385,6 +402,25 @@ class Lobby {
     if (p.role !== 'chameleon' || this.state !== 'hunting') return;
     if (on && p.camoEnergy < 1) return;
     p.camo = !!on;
+  }
+
+  onPickup(p, id) {
+    if ((this.state !== 'hiding' && this.state !== 'hunting') || !p.alive || !this.pickups) return;
+    if (p.role === 'chameleon' && this.state === 'hiding') return;
+    const pk = this.pickups[Number(id)];
+    if (!pk || pk.respawnAt) return;
+    if (pk.type === 'shield' && p.role !== 'survivor') return;
+    const d = Math.hypot(pk.x - p.pos.x, pk.y - p.pos.y, pk.z - p.pos.z);
+    if (d > 3) return; // must actually be standing on it
+    const now = Date.now();
+    pk.respawnAt = now + POWERUP_RESPAWN_MS;
+    p.fx[pk.type] = now + POWERUP_TYPES[pk.type].seconds * 1000;
+    this.events.push({ type: 'pickup', pid: pk.id, id: p.id, kind: pk.type });
+  }
+
+  onPaint(p, key) {
+    if (p.role !== 'survivor' || !p.alive) return;
+    p.paint = typeof key === 'string' && PAINT_KEY.test(key) ? key : null;
   }
 
   onScan(p) {
@@ -402,6 +438,7 @@ class Lobby {
 }
 
 const r2 = (v) => Math.round(v * 100) / 100;
+const PAINT_KEY = /^[a-z0-9_-]{1,24}$/;
 
 // ---------------- WebSocket handling ----------------
 const server = http.createServer(serveStatic);
@@ -470,6 +507,8 @@ wss.on('connection', (ws) => {
       case 'knife': if (lobby) lobby.onKnife(player); break;
       case 'camo': if (lobby) lobby.onCamo(player, m.on); break;
       case 'scan': if (lobby) lobby.onScan(player); break;
+      case 'pickup': if (lobby) lobby.onPickup(player, m.id); break;
+      case 'paint': if (lobby) lobby.onPaint(player, m.key); break;
       case 'chat': {
         if (!lobby) return;
         const text = String(m.text || '').slice(0, 140).trim();

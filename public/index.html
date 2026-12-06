@@ -34,8 +34,10 @@
       <ul class="howto">
         <li><b>Survivors</b> get 25 s to hide. Stay alive until the clock hits zero.</li>
         <li><b>The Mecha Chameleon</b> hunts with a knife and has to eliminate every survivor.</li>
-        <li><kbd>WASD</kbd> move · <kbd>Shift</kbd> sprint · <kbd>C</kbd> crouch or crawl · <kbd>Space</kbd> jump</li>
+        <li><kbd>WASD</kbd> move · <kbd>Shift</kbd> sprint · <kbd>C</kbd> crouch or crawl · <kbd>Space</kbd> jump · <kbd>F</kbd> dash</li>
+        <li>Survivors: <kbd>G</kbd>/<kbd>Right-click</kbd> <b>paint yourself</b> to look like the surface you aim at</li>
         <li>Chameleon: <kbd>Click</kbd> knife · <kbd>Q</kbd>/<kbd>Right-click</kbd> camouflage · <kbd>E</kbd> scan</li>
+        <li>Grab power-ups: <span style="color:#ffb020">⚡ speed</span> · <span style="color:#40ff80">⬆ jump</span> · <span style="color:#40b0ff">🛡 shield</span>. Bounce on <b>trampolines</b> to reach rooftops and ride the orange <b>launch pads</b>.</li>
       </ul>
     </div>
   </section>
@@ -91,7 +93,12 @@
       <div class="ability"><div class="label">CAMO <kbd>Q</kbd></div><div class="bar"><div id="camoBar"></div></div></div>
       <div class="ability"><div class="label">SCAN <kbd>E</kbd></div><div class="bar"><div id="scanBar"></div></div></div>
     </div>
-    <div id="staminaWrap"><div class="label">STAMINA</div><div class="bar"><div id="staminaBar"></div></div></div>
+    <div id="leftBars">
+      <div id="dashWrap"><div class="label">DASH <kbd>F</kbd></div><div class="bar"><div id="dashBar"></div></div></div>
+      <div id="staminaWrap"><div class="label">STAMINA</div><div class="bar"><div id="staminaBar"></div></div></div>
+    </div>
+    <div id="effects"></div>
+    <div id="paintChip" class="hidden">🎨 G / right-click: copy the surface you aim at</div>
     <div id="feed"></div>
     <div id="stanceHint"></div>
     <div id="camoTint"></div>

@@ -105,17 +105,22 @@ kbd {
 .badge.dim { color: #cfe; }
 #timer { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; text-shadow: 0 2px 8px #000; min-width: 110px; text-align: center; }
 #timer.urgent { color: var(--danger); }
-#banner { position: absolute; top: 80px; left: 0; right: 0; text-align: center; font-size: 22px; font-weight: 800; text-shadow: 0 2px 10px #000; letter-spacing: 0.05em; }
+#banner { position: absolute; top: 96px; left: 0; right: 0; text-align: center; font-size: 22px; font-weight: 800; text-shadow: 0 2px 10px #000; letter-spacing: 0.05em; }
 #abilities { position: absolute; bottom: 24px; right: 24px; display: flex; flex-direction: column; gap: 10px; width: 220px; }
-#staminaWrap { position: absolute; bottom: 24px; left: 24px; width: 200px; }
-.ability .label, #staminaWrap .label { font-size: 12px; font-weight: 700; letter-spacing: 0.12em; margin-bottom: 4px; text-shadow: 0 1px 3px #000; }
+#leftBars { position: absolute; bottom: 24px; left: 24px; width: 200px; display: flex; flex-direction: column; gap: 10px; }
+#dashBar { background: #ff7a1a; }
+#effects { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+.fx { background: rgba(0, 0, 0, 0.6); border: 1px solid; border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; }
+.fx-speed { color: #ffb020; } .fx-jump { color: #40ff80; } .fx-shield { color: #40b0ff; }
+#paintChip { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); font-size: 13px; color: #d9b8ff; background: rgba(0,0,0,0.5); padding: 4px 12px; border-radius: 999px; }
+.ability .label, #leftBars .label { font-size: 12px; font-weight: 700; letter-spacing: 0.12em; margin-bottom: 4px; text-shadow: 0 1px 3px #000; }
 .bar { height: 8px; border-radius: 4px; background: rgba(0, 0, 0, 0.55); overflow: hidden; border: 1px solid var(--line); }
 .bar > div { height: 100%; width: 100%; background: var(--accent); transition: width 0.1s linear; }
 #scanBar { background: var(--accent-2); }
 #staminaBar { background: #fcc419; }
 #feed { position: absolute; top: 16px; right: 18px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; font-size: 14px; }
 #feed div { background: rgba(0, 0, 0, 0.6); padding: 5px 10px; border-radius: 6px; animation: fade 6s forwards; }
-#stanceHint { position: absolute; bottom: 60px; left: 24px; font-size: 13px; color: var(--muted); text-shadow: 0 1px 3px #000; }
+#stanceHint { position: absolute; bottom: 112px; left: 24px; font-size: 13px; color: var(--muted); text-shadow: 0 1px 3px #000; }
 @keyframes fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 #camoTint { position: absolute; inset: 0; opacity: 0; transition: opacity 0.3s;
   background: radial-gradient(ellipse at center, transparent 45%, rgba(61, 255, 168, 0.35) 100%); }

@@ -34,6 +34,8 @@ To play over the internet, deploy the folder to any Node host that supports WebS
 | Sprint | `Shift` (survivors have stamina) |
 | Crouch (survivor) / crawl (Chameleon) | `C` (or left `Ctrl`) |
 | Jump | `Space` |
+| Dash (everyone) | `F` (5 s cooldown) |
+| Paint yourself (survivors) | `G` or right click while aiming at a surface |
 | Knife (Chameleon) | Left click |
 | Camouflage toggle (Chameleon) | `Q` or right click |
 | Detection scan (Chameleon) | `E` |
@@ -47,9 +49,20 @@ To play over the internet, deploy the folder to any Node host that supports WebS
 - **Crawl**: very low and fits under the raised loading docks, where survivors can't follow.
 - **Detection scan**: marks every survivor within 22 m through walls for 3.5 s, with a 15 s cooldown. Scanned survivors get a warning.
 
+**Movement and power-ups (everyone)**
+- **Trampolines** next to every building bounce you about 6 m up, onto the rooftops. Hold `Space` as you land to go higher.
+- **Launch pads** (orange arrows) fling you across the yard.
+- **Dash** gives a quick burst in the direction you're moving.
+- **Power-ups** respawn 25 s after someone collects them:
+  - ⚡ **Speed Boost** (8 s): run 60% faster, and stamina refills.
+  - ⬆ **Jump Boost** (10 s): jumps and trampoline bounces go much higher. It's the only way up to the water tower deck.
+  - 🛡 **Shield** (survivors only, 25 s): blocks one knife hit. Everyone can see the bubble.
+- Some power-ups sit on rooftops and on the water tower, as a reward for climbing.
+
 **Survivors**
+- **Paint**: aim at any surface (a crate, brick wall, container, hedge, car, tree or the ground) and press `G`. Your body takes on that surface's texture and colour, and everyone sees it. Stand against a matching surface to blend in. Press `G` at the sky to wash the paint off.
 - First-person movement, crouching, sprinting with stamina, and jumping onto crates and docks.
-- Hide inside 5 buildings with doorways and two rooms each, or behind containers, crate stacks, hedges and tanks.
+- Hide inside 5 buildings with doorways and two rooms each, on rooftops behind the AC units, inside tree leaves, or behind containers, parked cars, crate stacks, hedges and tanks.
 - A **heartbeat** pulse and sound when an uncamouflaged Chameleon is within 12 m.
 - Name tags only show for teammates. After elimination you fly around as a spectator.
 
@@ -59,6 +72,13 @@ To play over the internet, deploy the folder to any Node host that supports WebS
 - Persistent **leaderboard** of wins and losses (`data/leaderboard.json`), shown on the menu and after each round.
 - No currency or economy, as per the MVP.
 
+**Map: Rustwater Yard**
+- A daylight sky with sun glow, soft shadows and a city skyline beyond the walls.
+- Brick, plaster and metal buildings with windows and plaster interiors, plus rooftop AC units and stairs up to one roof.
+- Cracked asphalt, painted road lines, parking bays, sidewalks and grass edges.
+- Parked cars, trees, barrels, shipping containers, storage tanks, loading docks and a climbable water tower.
+- All textures are generated in code, so there are no image files to download.
+
 ## Project layout
 
 ```
@@ -66,7 +86,8 @@ server.js          HTTP + WebSocket server: lobbies, codes, match phases, knife 
 shared/map.js      "Rustwater Yard" map (shared by client and server) + line-of-sight test
 public/index.html  Menus, lobby, HUD, end screen
 public/style.css   UI styling
-public/main.js     Three.js renderer, movement + collision, avatars, abilities, HUD, networking
+public/world.js    Renderer, sky, lighting, procedural textures, every map object, power-up and pad visuals
+public/main.js     Movement + collision, trampolines/pads/dash, avatars, paint, abilities, HUD, networking
 ```
 
 Tunables (hide time, knife range, camo energy, scan radius, round lengths …) are in `CONFIG` at the top of
