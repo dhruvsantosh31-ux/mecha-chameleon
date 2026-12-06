@@ -24,8 +24,10 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
   padding: 24px; background: radial-gradient(ellipse at 30% 20%, rgba(61, 255, 168, 0.12), transparent 60%),
     radial-gradient(ellipse at 80% 90%, rgba(0, 194, 255, 0.1), transparent 55%), rgba(5, 10, 9, 0.72);
   backdrop-filter: blur(3px);
-  z-index: 10;
+  z-index: 10; overflow-y: auto;
 }
+#lobby.screen { backdrop-filter: none; background: linear-gradient(90deg, rgba(5, 10, 9, 0.7), rgba(5, 10, 9, 0.25)); }
+.lobby-panel { width: 470px; }
 .panel {
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
@@ -75,7 +77,8 @@ kbd {
 .lobby-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .code { font-size: 42px; font-weight: 800; letter-spacing: 0.22em; color: var(--accent); font-variant-numeric: tabular-nums; }
 .lobby-actions { display: flex; flex-direction: column; gap: 6px; }
-.players { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.players { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.players li .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .players li {
   display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.04);
 }
@@ -85,6 +88,7 @@ kbd {
 .players .you { font-size: 11px; color: var(--muted); }
 .players .kick { padding: 3px 8px; font-size: 12px; color: var(--danger); }
 .players li.empty { color: var(--muted); font-style: italic; background: transparent; border: 1px dashed var(--line); }
+.settings { display: grid; gap: 8px; }
 .settings label { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); }
 .lobby-foot { display: flex; gap: 10px; }
 .lobby-foot .primary { flex: 1; }
@@ -118,7 +122,7 @@ kbd {
 .bar > div { height: 100%; width: 100%; background: var(--accent); transition: width 0.1s linear; }
 #scanBar { background: var(--accent-2); }
 #staminaBar { background: #fcc419; }
-#feed { position: absolute; top: 16px; right: 18px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; font-size: 14px; }
+#feed { position: absolute; top: 16px; left: 18px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; font-size: 14px; max-width: 32vw; }
 #feed div { background: rgba(0, 0, 0, 0.6); padding: 5px 10px; border-radius: 6px; animation: fade 6s forwards; }
 #stanceHint { position: absolute; bottom: 112px; left: 24px; font-size: 13px; color: var(--muted); text-shadow: 0 1px 3px #000; }
 @keyframes fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
@@ -151,3 +155,26 @@ kbd {
   .screen { flex-direction: column; overflow-y: auto; justify-content: flex-start; }
   .side-panel { max-height: none; }
 }
+
+/* ---- Abilities (extra rows) ---- */
+.ability .bar > div.ready { box-shadow: 0 0 10px currentColor; }
+.ab-decoy { background: #ffcf40 !important; color: #ffcf40; }
+.ab-smoke { background: #c8ccc8 !important; color: #c8ccc8; }
+.ab-leap { background: #3dffa8 !important; color: #3dffa8; }
+.ab-pulse { background: #b36bff !important; color: #b36bff; }
+.emote-row { display: flex; gap: 10px; justify-content: flex-end; font-size: 16px; text-shadow: 0 1px 3px #000; }
+.emote-row kbd { margin-right: 3px; }
+.fx-slow { background: rgba(179, 107, 255, 0.25); border-color: #b36bff; color: #e0c8ff; }
+
+/* ---- Spectate: picture-in-picture + player bar (top right) ---- */
+#pip { position: absolute; top: 14px; right: 16px; width: min(360px, 34vw); display: flex; flex-direction: column; gap: 6px; z-index: 20; pointer-events: auto; }
+#pipView { position: relative; width: 100%; aspect-ratio: 16 / 9; border: 2px solid rgba(61, 255, 168, 0.7); border-radius: 10px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6); pointer-events: none; }
+#pipLabel { position: absolute; left: 8px; bottom: 6px; font-size: 12px; font-weight: 700; background: rgba(0, 0, 0, 0.6); padding: 2px 8px; border-radius: 5px; }
+#specBar { display: flex; align-items: center; gap: 4px; background: rgba(6, 12, 10, 0.72); border: 1px solid var(--line); border-radius: 10px; padding: 5px; }
+#specList { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+.spec-title { font-size: 11px; font-weight: 800; letter-spacing: 0.1em; color: var(--muted); margin-right: 4px; white-space: nowrap; }
+.spec-title kbd { font-size: 10px; padding: 0 4px; }
+.spec-chip { font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--c); color: var(--c); background: transparent; cursor: pointer; }
+.spec-chip.sel { background: var(--c); color: #04140d; font-weight: 700; }
+.spec-nav { font-size: 11px; padding: 3px 7px; }
+#pip:not(.open) #specClose { display: none; }

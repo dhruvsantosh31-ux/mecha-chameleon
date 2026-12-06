@@ -6,7 +6,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { CHAMELEON_SPAWN, SURVIVOR_SPAWNS, hasLineOfSight, PICKUPS, POWERUP_TYPES, POWERUP_RESPAWN_MS } from './shared/map.js';
+import {
+  MAPS, MAP_IDS, getMap, hasLineOfSight, bodyBlocked, POWERUP_TYPES, POWERUP_RESPAWN_MS,
+  ABILITIES, DECOY, SMOKE, PULSE, EMOTES, KILL_EMOTES, EMOTE_MS,
+} from './shared/maps.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -40,6 +43,7 @@ const MIME = {
 };
 const ROOTS = {
   '/vendor/': path.join(__dirname, 'node_modules', 'three', 'build'),
+  '/addons/': path.join(__dirname, 'node_modules', 'three', 'examples', 'jsm'),
   '/shared/': path.join(__dirname, 'shared'),
   '/': path.join(__dirname, 'public'),
 };
@@ -120,6 +124,8 @@ class Lobby {
     this.players = new Map(); // id -> player
     this.state = 'lobby';     // lobby | hiding | hunting | ended
     this.roundSeconds = CONFIG.defaultRoundSeconds;
+    this.mapChoice = 'yard'; // a map id or 'random'
+    this.map = getMap('yard');
     this.phaseEndsAt = 0;
     this.chameleonId = null;
     this.result = null;
@@ -165,6 +171,8 @@ class Lobby {
       hostId: this.hostId,
       state: this.state,
       roundSeconds: this.roundSeconds,
+      mapChoice: this.mapChoice,
+      maps: MAP_IDS.map((id) => ({ id, name: MAPS[id].name, blurb: MAPS[id].blurb })),
       maxPlayers: CONFIG.maxPlayers,
       players: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, color: p.color })),
     };
@@ -180,6 +188,8 @@ class Lobby {
   // ---------- Match flow ----------
   start() {
     const list = [...this.players.values()];
+    this.map = this.mapChoice === 'random' ? getMap(MAP_IDS[crypto.randomInt(MAP_IDS.length)]) : getMap(this.mapChoice);
+    const map = this.map;
     this.chameleonId = list[crypto.randomInt(list.length)].id;
     let si = 0;
     for (const p of list) {
@@ -191,26 +201,33 @@ class Lobby {
       p.lastKnife = 0;
       p.lastScan = -Infinity;
       p.revealUntil = 0;
-      p.fx = { speed: 0, jump: 0, shield: 0 };
+      p.fx = { speed: 0, jump: 0, shield: 0, slow: 0 };
       p.paint = null;
+      p.cd = { decoy: 0, smoke: 0, leap: 0, pulse: 0 }; // time each ability is ready again
+      p.lastEmote = 0;
       if (p.role === 'chameleon') {
-        p.pos = { x: CHAMELEON_SPAWN.x - 3, y: 0, z: CHAMELEON_SPAWN.z + 1 };
-        p.yaw = Math.PI; // face south, toward the yard
+        const c = map.chameleonSpawn;
+        p.pos = { x: c.x, y: c.y, z: c.z };
+        p.yaw = c.yaw;
       } else {
-        const s = SURVIVOR_SPAWNS[si++ % SURVIVOR_SPAWNS.length];
+        const s = map.survivorSpawns[si++ % map.survivorSpawns.length];
         p.pos = { x: s.x, y: 0, z: s.z };
         p.yaw = 0;
       }
       p.pitch = 0;
     }
     this.result = null;
-    this.pickups = PICKUPS.map((pk) => ({ ...pk, respawnAt: 0 }));
+    this.pickups = map.pickups.map((pk) => ({ ...pk, respawnAt: 0 }));
+    this.decoys = [];
+    this.decoySeq = 0;
+    this.smokes = [];
     this.state = 'hiding';
     this.phaseEndsAt = Date.now() + CONFIG.hideSeconds * 1000;
     for (const p of list) {
       send(p.ws, {
         t: 'start',
         you: p.id,
+        mapId: map.id,
         role: p.role,
         chameleonId: this.chameleonId,
         spawn: { ...p.pos, yaw: p.yaw },
@@ -219,6 +236,7 @@ class Lobby {
         config: {
           camoMax: CONFIG.camoMax, scanCooldownMs: CONFIG.scanCooldownMs,
           scanRadius: CONFIG.scanRadius, knifeCooldownMs: CONFIG.knifeCooldownMs,
+          abilities: Object.fromEntries(Object.entries(ABILITIES).map(([k, a]) => [k, a.cooldownMs])),
         },
       });
     }
@@ -261,6 +279,8 @@ class Lobby {
     }
 
     if (this.state === 'ended') return;
+    this.updateDecoys(now, dt);
+    this.smokes = this.smokes.filter((sm) => sm.until > now);
     this.sendSnapshots(now);
   }
 
@@ -294,8 +314,15 @@ class Lobby {
         players,
         events,
         pk: this.pickups ? this.pickups.filter((pk) => !pk.respawnAt).map((pk) => pk.id) : [],
+        decoys: isCham && this.state === 'hiding' ? [] : this.decoys.map((d) => ({
+          id: d.id, o: d.owner, x: r2(d.x), y: r2(d.y), z: r2(d.z), yaw: r2(d.yaw), paint: d.paint,
+        })),
         me: {
-          fx: viewer.fx ? { speed: Math.max(0, viewer.fx.speed - now), jump: Math.max(0, viewer.fx.jump - now), shield: Math.max(0, viewer.fx.shield - now) } : null,
+          fx: viewer.fx ? {
+            speed: Math.max(0, viewer.fx.speed - now), jump: Math.max(0, viewer.fx.jump - now),
+            shield: Math.max(0, viewer.fx.shield - now), slow: Math.max(0, viewer.fx.slow - now),
+          } : null,
+          cd: viewer.cd ? Object.fromEntries(Object.entries(viewer.cd).map(([k, t]) => [k, Math.max(0, t - now)])) : null,
           alive: viewer.alive,
           camoEnergy: isCham && cham ? r2(cham.camoEnergy) : undefined,
           camo: isCham && cham ? cham.camo : undefined,
@@ -380,8 +407,25 @@ class Lobby {
       const dot = dist < 0.6 ? 1 : (dx * fwd.x + dz * fwd.z) / dist;
       if (dot < CONFIG.knifeConeDot) continue;
       const target = { x: s.pos.x, y: s.pos.y + (s.crouch ? 0.6 : 1.1), z: s.pos.z };
-      if (!hasLineOfSight(eye, target)) continue;
+      if (!hasLineOfSight(this.map, eye, target)) continue;
       if (dist < bestDist) { best = s; bestDist = dist; }
+    }
+    // Decoys can soak up a knife hit (and pop).
+    for (const d of this.decoys) {
+      const dx = d.x - p.pos.x, dz = d.z - p.pos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > CONFIG.knifeRange || dist >= bestDist || Math.abs(d.y - p.pos.y) > 2) continue;
+      const dot = dist < 0.6 ? 1 : (dx * fwd.x + dz * fwd.z) / dist;
+      if (dot < CONFIG.knifeConeDot) continue;
+      if (!hasLineOfSight(this.map, eye, { x: d.x, y: d.y + 1.1, z: d.z })) continue;
+      best = d; bestDist = dist;
+    }
+    if (best && best.isDecoy) {
+      this.decoys = this.decoys.filter((d) => d !== best);
+      const owner = this.players.get(best.owner);
+      this.events.push({ type: 'swing', id: p.id, hit: true });
+      this.events.push({ type: 'decoyPop', did: best.id, x: r2(best.x), y: r2(best.y), z: r2(best.z), owner: best.owner, name: owner ? owner.name : '?' });
+      return;
     }
     this.events.push({ type: 'swing', id: p.id, hit: !!best });
     if (best && best.fx && best.fx.shield > now) {
@@ -393,7 +437,11 @@ class Lobby {
     if (best) {
       best.alive = false;
       this.events.push({ type: 'eliminated', id: best.id, name: best.name, by: p.name });
-      send(best.ws, { t: 'eliminated', by: p.name });
+      send(best.ws, { t: 'eliminated', by: p.name, byId: p.id });
+      // The Chameleon celebrates every kill with an emote.
+      p.lastEmote = now;
+      this.events.push({ type: 'emote', id: p.id, e: KILL_EMOTES[crypto.randomInt(KILL_EMOTES.length)], kill: true });
+      this.decoys = this.decoys.filter((d) => d.owner !== best.id);
       this.checkWin();
     }
   }
@@ -423,6 +471,73 @@ class Lobby {
     p.paint = typeof key === 'string' && PAINT_KEY.test(key) ? key : null;
   }
 
+  onAbility(p, kind) {
+    const ab = ABILITIES[kind];
+    if (!ab || !p.alive || !p.cd || p.role !== ab.role) return;
+    if (this.state !== 'hunting' && !(this.state === 'hiding' && p.role === 'survivor')) return;
+    const now = Date.now();
+    if (now < p.cd[kind] - 150) return; // small grace for latency
+    p.cd[kind] = now + ab.cooldownMs;
+    const pos = { x: r2(p.pos.x), y: r2(p.pos.y), z: r2(p.pos.z) };
+    if (kind === 'decoy') {
+      if (this.decoys.filter((d) => d.owner === p.id).length >= 2) this.decoys = this.decoys.filter((d) => d.owner !== p.id);
+      const yaw = p.yaw;
+      this.decoys.push({
+        isDecoy: true, id: ++this.decoySeq, owner: p.id, x: p.pos.x, y: p.pos.y, z: p.pos.z,
+        yaw, until: now + DECOY.seconds * 1000, paint: p.paint, turns: 0,
+      });
+      this.events.push({ type: 'decoy', id: p.id });
+    } else if (kind === 'smoke') {
+      this.smokes.push({ ...pos, until: now + SMOKE.seconds * 1000 });
+      this.events.push({ type: 'smoke', id: p.id, ...pos, ms: SMOKE.seconds * 1000 });
+    } else if (kind === 'leap') {
+      p.camo = false; // pouncing breaks camouflage
+      this.events.push({ type: 'leap', id: p.id, ...pos });
+    } else if (kind === 'pulse') {
+      let hits = 0;
+      for (const s of this.aliveSurvivors()) {
+        const d = Math.hypot(s.pos.x - p.pos.x, s.pos.z - p.pos.z);
+        if (d > PULSE.radius || Math.abs(s.pos.y - p.pos.y) > 4) continue;
+        if (!hasLineOfSight(this.map, { x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z }, { x: s.pos.x, y: s.pos.y + 1.0, z: s.pos.z })) continue;
+        s.fx.slow = now + PULSE.slowMs;
+        send(s.ws, { t: 'slowed', by: p.name, ms: PULSE.slowMs });
+        hits++;
+      }
+      this.events.push({ type: 'pulse', id: p.id, ...pos, hits });
+    }
+  }
+
+  // Decoys run in a straight line and turn when they hit a wall.
+  updateDecoys(now, dt) {
+    if (!this.decoys || !this.decoys.length) return;
+    const half = this.map.half - 0.6;
+    this.decoys = this.decoys.filter((d) => d.until > now);
+    for (const d of this.decoys) {
+      const step = DECOY.speed * dt;
+      let nx = d.x - Math.sin(d.yaw) * step, nz = d.z - Math.cos(d.yaw) * step;
+      if (Math.abs(nx) > half || Math.abs(nz) > half || bodyBlocked(this.map, nx, d.y, nz)) {
+        // try turning left/right, otherwise turn around
+        const opts = [Math.PI / 2, -Math.PI / 2, Math.PI].map((a) => d.yaw + a * (d.turns++ % 2 ? -1 : 1));
+        const ok = opts.find((yaw) => {
+          const tx = d.x - Math.sin(yaw) * 0.6, tz = d.z - Math.cos(yaw) * 0.6;
+          return Math.abs(tx) < half && Math.abs(tz) < half && !bodyBlocked(this.map, tx, d.y, tz);
+        });
+        if (ok === undefined) continue;
+        d.yaw = Math.atan2(Math.sin(ok), Math.cos(ok));
+        continue;
+      }
+      d.x = nx; d.z = nz;
+    }
+  }
+
+  onEmote(p, e) {
+    if (!EMOTES[e] || !p.alive || (this.state !== 'hiding' && this.state !== 'hunting')) return;
+    const now = Date.now();
+    if (now - (p.lastEmote || 0) < EMOTE_MS * 0.8) return;
+    p.lastEmote = now;
+    this.events.push({ type: 'emote', id: p.id, e });
+  }
+
   onScan(p) {
     if (p.role !== 'chameleon' || this.state !== 'hunting') return;
     const now = Date.now();
@@ -431,7 +546,8 @@ class Lobby {
     let found = 0;
     for (const s of this.aliveSurvivors()) {
       const d = Math.hypot(s.pos.x - p.pos.x, s.pos.z - p.pos.z);
-      if (d <= CONFIG.scanRadius) { s.revealUntil = now + CONFIG.scanRevealMs; found++; send(s.ws, { t: 'scanned' }); }
+      const inSmoke = this.smokes.some((sm) => Math.hypot(sm.x - s.pos.x, sm.z - s.pos.z) < SMOKE.radius);
+      if (d <= CONFIG.scanRadius && !inSmoke) { s.revealUntil = now + CONFIG.scanRevealMs; found++; send(s.ws, { t: 'scanned' }); }
     }
     send(p.ws, { t: 'scanResult', found, radius: CONFIG.scanRadius });
   }
@@ -493,10 +609,9 @@ wss.on('connection', (ws) => {
       }
       case 'settings':
         if (!lobby || lobby.hostId !== player.id || lobby.state !== 'lobby') return;
-        if (CONFIG.roundSecondsOptions.includes(Number(m.roundSeconds))) {
-          lobby.roundSeconds = Number(m.roundSeconds);
-          lobby.broadcastLobby();
-        }
+        if (CONFIG.roundSecondsOptions.includes(Number(m.roundSeconds))) lobby.roundSeconds = Number(m.roundSeconds);
+        if (m.map === 'random' || MAP_IDS.includes(m.map)) lobby.mapChoice = m.map;
+        lobby.broadcastLobby();
         break;
       case 'start':
         if (!lobby || lobby.hostId !== player.id || lobby.state !== 'lobby') return;
@@ -509,6 +624,8 @@ wss.on('connection', (ws) => {
       case 'scan': if (lobby) lobby.onScan(player); break;
       case 'pickup': if (lobby) lobby.onPickup(player, m.id); break;
       case 'paint': if (lobby) lobby.onPaint(player, m.key); break;
+      case 'ability': if (lobby) lobby.onAbility(player, String(m.a)); break;
+      case 'emote': if (lobby) lobby.onEmote(player, String(m.e)); break;
       case 'chat': {
         if (!lobby) return;
         const text = String(m.text || '').slice(0, 140).trim();

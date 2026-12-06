@@ -39,6 +39,12 @@ To play over the internet, deploy the folder to any Node host that supports WebS
 | Knife (Chameleon) | Left click |
 | Camouflage toggle (Chameleon) | `Q` or right click |
 | Detection scan (Chameleon) | `E` |
+| Leap (Chameleon) | `R` (8 s cooldown) |
+| Slow Pulse (Chameleon) | `T` (20 s cooldown) |
+| Decoy (survivors) | `V` (20 s cooldown) |
+| Smoke cloud (survivors) | `B` (25 s cooldown) |
+| Emotes | `1` wave, `2` dance, `3` taunt, `4` flex |
+| Spectate camera (picture-in-picture) | `P` toggle, `[` `]` switch player (or click a name with the mouse freed) |
 | Spectator fly (after elimination) | `WASD`, `Space` up, `C` down |
 
 ## Features
@@ -72,7 +78,26 @@ To play over the internet, deploy the folder to any Node host that supports WebS
 - Persistent **leaderboard** of wins and losses (`data/leaderboard.json`), shown on the menu and after each round.
 - No currency or economy, as per the MVP.
 
-**Map: Rustwater Yard**
+**Special abilities** (cooldowns enforced by the server)
+- **Leap** (Chameleon): a forward pounce. It breaks camouflage.
+- **Slow Pulse** (Chameleon): every survivor within 9 m that the Chameleon can see is slowed to half speed for 3.5 s.
+- **Decoy** (survivors): a running copy of you, with your colour and paint, that turns at walls. If the Chameleon knifes it, it pops and the knife is wasted.
+- **Smoke** (survivors): a thick 9 s smoke cloud that blocks sight, and hides anyone inside it from the detection scan.
+
+**Emotes**
+- Press `1` to `4` to wave, dance, taunt or flex. The camera swings to third person so you can watch, and moving cancels the emote.
+- The Mecha Chameleon automatically plays a kill emote (blade twirl, victory stomp, flex or dance) after every elimination.
+
+**Spectate camera**
+- A bar in the top-right corner lists the players you can watch. Their live view appears in a picture-in-picture window while you keep playing.
+- To keep it fair, living survivors can only watch other survivors and the Chameleon can't watch anyone. Once eliminated, you can watch everyone, and your camera starts on the Chameleon.
+
+**Maps** (the host picks one in the lobby, or Random)
+- **Rustwater Yard**: an industrial yard in daylight, with buildings, containers, docks, a water tower and trampolines up to the rooftops.
+- **Blackwood Mansion**: a two-storey house with a grand staircase, servants' stairs, a library, kitchen, bedrooms, bathrooms, a games room with pool table and arcade, chandeliers and a garage.
+- **Neon City**: downtown at night, with lit office towers, a park with a fountain, a diner, an arcade, a gas station, a parking lot, a basketball court, a construction scaffold, fire escapes to an apartment rooftop, traffic lights and moving neon.
+
+**Rustwater Yard in detail**
 - A daylight sky with sun glow, soft shadows and a city skyline beyond the walls.
 - Brick, plaster and metal buildings with windows and plaster interiors, plus rooftop AC units and stairs up to one roof.
 - Cracked asphalt, painted road lines, parking bays, sidewalks and grass edges.
@@ -83,7 +108,9 @@ To play over the internet, deploy the folder to any Node host that supports WebS
 
 ```
 server.js          HTTP + WebSocket server: lobbies, codes, match phases, knife hits, abilities, leaderboard
-shared/map.js      "Rustwater Yard" map (shared by client and server) + line-of-sight test
+shared/maps.js     Map registry, power-ups, abilities and emotes (shared by client and server)
+shared/mapkit.js   MapBuilder helpers (walls with doors, stairs, furniture…) + line-of-sight / collision tests
+shared/maps/*.js   The maps: yard.js, mansion.js, city.js
 public/index.html  Menus, lobby, HUD, end screen
 public/style.css   UI styling
 public/world.js    Renderer, sky, lighting, procedural textures, every map object, power-up and pad visuals
@@ -96,4 +123,4 @@ Tunables (hide time, knife range, camo energy, scan radius, round lengths …) a
 ## Notes and next steps
 
 - Movement is client-reported (the server clamps values but trusts positions). That's fine for friend lobbies. Public matchmaking would need server-side movement validation.
-- Ideas from the design doc for later: more maps (school, lab, mall, factory), Chameleon skins, more hiding spots, custom lobby settings, a follow-cam spectator mode and more camouflage abilities. The map is plain data in `shared/map.js`, so adding maps is straightforward.
+- Ideas from the design doc for later: more maps (school, lab, mall, factory), Chameleon skins and custom lobby settings. Maps are plain data built with `MapBuilder`. To add one, create `shared/maps/<name>.js` and register it in `shared/maps.js`.

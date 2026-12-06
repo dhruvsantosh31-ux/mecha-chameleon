@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mecha Chameleon</title>
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">{ "imports": { "three": "/vendor/three.module.js" } }</script>
+  <script type="importmap">{ "imports": { "three": "/vendor/three.module.js", "three/addons/": "/addons/" } }</script>
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -35,8 +35,9 @@
         <li><b>Survivors</b> get 25 s to hide. Stay alive until the clock hits zero.</li>
         <li><b>The Mecha Chameleon</b> hunts with a knife and has to eliminate every survivor.</li>
         <li><kbd>WASD</kbd> move · <kbd>Shift</kbd> sprint · <kbd>C</kbd> crouch or crawl · <kbd>Space</kbd> jump · <kbd>F</kbd> dash</li>
-        <li>Survivors: <kbd>G</kbd>/<kbd>Right-click</kbd> <b>paint yourself</b> to look like the surface you aim at</li>
-        <li>Chameleon: <kbd>Click</kbd> knife · <kbd>Q</kbd>/<kbd>Right-click</kbd> camouflage · <kbd>E</kbd> scan</li>
+        <li>Survivors: <kbd>G</kbd>/<kbd>Right-click</kbd> <b>paint yourself</b> · <kbd>V</kbd> 👥 decoy · <kbd>B</kbd> 💨 smoke</li>
+        <li>Chameleon: <kbd>Click</kbd> knife · <kbd>Q</kbd> camouflage · <kbd>E</kbd> scan · <kbd>R</kbd> 🦎 leap · <kbd>T</kbd> 🌀 slow pulse</li>
+        <li><kbd>1</kbd>–<kbd>4</kbd> emotes · <kbd>P</kbd> spectate a teammate's camera, <kbd>[</kbd> <kbd>]</kbd> to switch</li>
         <li>Grab power-ups: <span style="color:#ffb020">⚡ speed</span> · <span style="color:#40ff80">⬆ jump</span> · <span style="color:#40b0ff">🛡 shield</span>. Bounce on <b>trampolines</b> to reach rooftops and ride the orange <b>launch pads</b>.</li>
       </ul>
     </div>
@@ -58,6 +59,9 @@
       <div class="players-head"><h2>Players <span id="playerCount" class="muted">0/8</span></h2></div>
       <ul id="playerList" class="players"></ul>
       <div class="settings">
+        <label>Map
+          <select id="mapSelect"></select>
+        </label>
         <label>Round length
           <select id="roundSelect">
             <option value="180">3 minutes</option>
@@ -66,6 +70,7 @@
           </select>
         </label>
       </div>
+      <p id="mapBlurb" class="muted small"></p>
       <div class="lobby-foot">
         <button id="leaveBtn">Leave</button>
         <button id="startBtn" class="primary">Start game</button>
@@ -89,9 +94,15 @@
       <div id="aliveCount" class="badge dim">Survivors: 0</div>
     </div>
     <div id="banner"></div>
-    <div id="abilities" class="hidden">
-      <div class="ability"><div class="label">CAMO <kbd>Q</kbd></div><div class="bar"><div id="camoBar"></div></div></div>
-      <div class="ability"><div class="label">SCAN <kbd>E</kbd></div><div class="bar"><div id="scanBar"></div></div></div>
+    <div id="abilities" class="hidden"></div>
+    <div id="pip" class="hidden">
+      <div id="pipView" class="hidden"><div id="pipLabel"></div></div>
+      <div id="specBar">
+        <button id="specPrev" class="spec-nav" title="Previous player ([)">◀</button>
+        <div id="specList"></div>
+        <button id="specNext" class="spec-nav" title="Next player (])">▶</button>
+        <button id="specClose" class="spec-nav" title="Close the camera (P)">✕</button>
+      </div>
     </div>
     <div id="leftBars">
       <div id="dashWrap"><div class="label">DASH <kbd>F</kbd></div><div class="bar"><div id="dashBar"></div></div></div>
