@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SOLIDS, MAP_HALF, PICKUPS, POWERUP_TYPES, LAUNCH_PADS, LAUNCH_UP, LAUNCH_FORWARD, TRAMPOLINE_BOUNCE } from '/shared/map.js';
-import { canvas, renderer, scene, camera, PAINTS, paintables, pickupMeshes, trampolines, animateWorld } from './world.js';
+import { canvas, renderer, scene, camera, PAINTS, paintables, pickupMeshes, trampolines, animateWorld, setShutters } from './world.js';
 
 // =====================================================================
 //  DOM helpers
@@ -433,6 +433,7 @@ function onStart(m) {
   Object.assign(me, { x: m.spawn.x, y: m.spawn.y, z: m.spawn.z, yaw: m.spawn.yaw, pitch: 0, vx: 0, vz: 0, vy: 0, crouch: false, stamina: 100, dashAt: -1e9 });
   game.fx = { speed: 0, jump: 0, shield: 0 }; game.paint = null;
   for (const g of pickupMeshes) g.visible = true;
+  setShutters(false); // the Chameleon is locked in the warehouse while survivors hide
   $('paintChip').classList.toggle('hidden', m.role !== 'survivor');
   keys.clear();
   const isCham = m.role === 'chameleon';
@@ -464,8 +465,9 @@ function onSnap(m) {
   }
   if (prevState === 'hiding' && m.state === 'hunting') {
     $('blackout').classList.add('hidden');
+    setShutters(true);
     sfx.hunt();
-    showBanner(game.role === 'chameleon' ? 'THE HUNT BEGINS — FIND THEM' : 'THE CHAMELEON HAS BEEN RELEASED', 3500, game.role === 'chameleon' ? '#3dffa8' : '#ff4d5e');
+    showBanner(game.role === 'chameleon' ? 'THE HUNT BEGINS: the garage doors are open, GO!' : 'THE CHAMELEON HAS BEEN RELEASED', 3500, game.role === 'chameleon' ? '#3dffa8' : '#ff4d5e');
   }
   const seen = new Set();
   for (const p of m.players) {
@@ -546,6 +548,7 @@ function onEnd(m) {
 
 function endGame() {
   game.active = false;
+  setShutters(true);
   game.state = 'lobby';
   viewKnife.visible = false;
   clearAvatars();

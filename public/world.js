@@ -512,7 +512,40 @@ export const pickupMeshes = PICKUPS.map((p) => {
   return g;
 });
 
+// Roller shutters on garage doors: closed while survivors hide, roll up when the hunt starts.
+const shutters = [];
+{
+  const shutterMat = std({ map: TEX.corrugatedWall, color: 0xb9c2c6, roughness: 0.45, metalness: 0.5 });
+  for (const bd of BUILDINGS) {
+    if (bd.doorW <= 3) continue;
+    for (const side of bd.door) {
+      const alongX = side === 'n' || side === 's';
+      const x = side === 'e' ? bd.cx + bd.w / 2 : side === 'w' ? bd.cx - bd.w / 2 : bd.cx;
+      const z = side === 's' ? bd.cz + bd.d / 2 : side === 'n' ? bd.cz - bd.d / 2 : bd.cz;
+      const geo = alongX ? boxGeo(bd.doorW, bd.doorH, 0.12, 1.5) : boxGeo(0.12, bd.doorH, bd.doorW, 1.5);
+      geo.translate(0, -bd.doorH / 2, 0); // pivot at the top so it rolls up
+      const m = new THREE.Mesh(geo, shutterMat);
+      m.position.set(x, bd.doorH, z);
+      m.castShadow = m.receiveShadow = true;
+      m.visible = false;
+      scene.add(m);
+      shutters.push({ m, open: 1 });
+    }
+  }
+}
+let shutterTarget = 1;
+// open = false closes the shutters instantly (round start); open = true rolls them up.
+export function setShutters(open) {
+  shutterTarget = open ? 1 : 0;
+  if (!open) for (const s of shutters) s.open = 0;
+}
+
 export function animateWorld(now) {
+  for (const s of shutters) {
+    if (s.open < shutterTarget) s.open = Math.min(shutterTarget, s.open + 0.012);
+    s.m.visible = s.open < 0.97;
+    s.m.scale.y = Math.max(0.03, 1 - s.open);
+  }
   for (const g of pickupMeshes) {
     if (!g.visible) continue;
     const { gem, icon, phase } = g.userData;

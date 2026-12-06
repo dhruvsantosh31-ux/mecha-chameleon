@@ -19,12 +19,11 @@ box(H + 0.5, 3, 0, 1, 6, H * 2 + 2, 'wall');
 // ---- Buildings: hollow shells with doorways, an inner divider and a roof ----
 // door: which sides have a doorway ('n','s','e','w'). style: index into the client's facade styles.
 export const BUILDINGS = [];
-function building(cx, cz, w, d, h, door, style, divider = true) {
+function building(cx, cz, w, d, h, door, style, divider = true, doorW = 2.2) {
   const g = BUILDINGS.length;
-  BUILDINGS.push({ cx, cz, w, d, h, style });
+  const doorH = doorW > 3 ? 3.4 : 2.6; // wide doors are tall garage doors
+  BUILDINGS.push({ cx, cz, w, d, h, style, door, doorW, doorH });
   const t = 0.4; // wall thickness
-  const doorW = 2.2;
-  const doorH = 2.6;
   const wall = (x, y, z, ww, hh, dd, outer) => box(x, y, z, ww, hh, dd, 'building', { g, outer });
   const sides = {
     n: { x: cx, z: cz - d / 2, len: w, axis: 'x' },
@@ -67,7 +66,9 @@ building(-26, -26, 14, 10, 4.2, 'se', 0);
 building(26, -24, 12, 12, 4.2, 'sw', 1);
 building(-24, 24, 12, 12, 4.2, 'ne', 2);
 building(26, 26, 14, 10, 4.2, 'nw', 0);
-building(0, -34, 16, 8, 5, 'sn', 3); // central warehouse at the north edge
+// Warehouse at the north edge: the Mecha Chameleon's starting room. No inner wall and wide garage doors,
+// so it can get out quickly once the hunt starts.
+building(0, -34, 16, 8, 5, 'sn', 3, false, 4);
 
 // Rooftop AC units: cover for anyone who makes it onto a roof.
 box(28.5, 5.1, -27, 1.8, 1.2, 1.4, 'ac');
